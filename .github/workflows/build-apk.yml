@@ -124,7 +124,13 @@ jobs:
           echo "Keystore release configure."
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: |
+          set -o pipefail
+          flutter build apk --release 2>&1 | tee build.log
+
+      - name: Publish build failure details
+        if: failure()
+        run: python3 .github/scripts/annotate_log_tail.py build.log 40
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
