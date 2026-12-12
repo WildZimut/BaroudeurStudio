@@ -44,8 +44,12 @@ jobs:
       # build tant qu'ils ne sont pas des erreurs.
       # La sortie est conservee dans analyze.log : l'etape suivante la
       # publie en annotations, seul endroit ou le detail est lisible sans
-      # droits d'administration sur le depot.
+      # droits d'administration sur le depot. L'analyse ne bloque pas le job
+      # elle-meme : les tests tournent ensuite et l'etape suivante applique
+      # la porte de sortie, pour voir les deux resultats en un seul run.
       - name: Analyze
+        id: analyze
+        continue-on-error: true
         run: |
           set -o pipefail
           flutter analyze --no-fatal-infos 2>&1 | tee analyze.log
@@ -54,8 +58,23 @@ jobs:
         if: always()
         run: python3 .github/scripts/annotate_flutter_analyze.py analyze.log
 
+      - name: Upload analyzer log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-analyze-log
+          path: analyze.log
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Run tests
         run: flutter test
+
+      - name: Check analysis result
+        if: steps.analyze.outcome == 'failure'
+        run: |
+          echo "::error::flutter analyze a signale des erreurs ou des avertissements (voir les annotations de l'etape Analyze)."
+          exit 1
 
       # Configuration du keystore de signature.
       #
