@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
@@ -278,8 +277,8 @@ class _PhotoSlot {
   final String caption;
   final bool isCover;
   Uint8List? bytes;
-  String mimeType;
-  String extension;
+  String mimeType = 'image/jpeg';
+  String extension = 'jpg';
   ImageDimensions? dimensions;
 
   _PhotoSlot({
@@ -288,8 +287,6 @@ class _PhotoSlot {
     required this.baseHref,
     required this.caption,
     required this.isCover,
-    this.mimeType = 'image/jpeg',
-    this.extension = 'jpg',
   });
 
   bool get loaded => bytes != null;
