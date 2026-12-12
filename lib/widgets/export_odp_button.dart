@@ -1,15 +1,19 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/trek.dart';
+import '../services/book/book_export_service.dart';
 import '../services/export_service.dart';
 import '../services/utils/filename_utils.dart';
 
-/// Bouton pour exporter un trek au format ODP (OpenDocument Presentation)
-/// Le document généré est systématiquement en orientation portrait
+/// Bouton pour exporter un trek au format ODP (OpenDocument Presentation).
+///
+/// La génération se fait sans modèle binaire : la mise en page est calculée
+/// page par page (voir `BookLayout`) puis écrite en ODF (voir `OdfWriter`).
 class ExportOdpButton extends StatelessWidget {
   final Trek trek;
   final VoidCallback? onExportComplete;
@@ -30,50 +34,73 @@ class ExportOdpButton extends StatelessWidget {
   }
 
   Future<void> _exportToOdp(BuildContext context) async {
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
-    
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final progress = ValueNotifier<double>(0);
+    var cancelled = false;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => _ExportProgressDialog(
+        progress: progress,
+        onCancel: () => cancelled = true,
+      ),
+    );
+
     try {
-      scaffoldMessenger.showSnackBar(
-        const SnackBar(content: Text('Génération du ODP (LibreOffice)...')),
+      final exportFile = await ExportService().exportTrekToOdp(
+        trek,
+        onProgress: (done, total) {
+          final ratio = total <= 0 ? 0.0 : done / total;
+          progress.value = ratio > 1.0 ? 1.0 : ratio;
+        },
+        shouldCancel: () => cancelled,
       );
 
-      final exportService = ExportService();
-      final exportFile = await exportService.exportTrekToOdp(trek);
-
-      if (!context.mounted) return;
-      scaffoldMessenger.hideCurrentSnackBar();
+      _closeDialog(navigator);
       await _saveFileWithDialog(context, exportFile);
-
-      if (!context.mounted) return;
-      onExportComplete?.call();
-    } catch (e) {
-      if (!context.mounted) return;
-      scaffoldMessenger.hideCurrentSnackBar();
-      scaffoldMessenger.showSnackBar(
+      if (context.mounted) {
+        onExportComplete?.call();
+      }
+    } on BookExportCancelled {
+      _closeDialog(navigator);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Export annulé.')),
+      );
+    } catch (error) {
+      _closeDialog(navigator);
+      messenger.showSnackBar(
         SnackBar(
-          content: Text('Erreur lors de la génération: ${e.toString()}'),
+          content: Text('Erreur lors de la génération : $error'),
           backgroundColor: Colors.red,
         ),
       );
+    } finally {
+      progress.dispose();
     }
   }
 
-  /// Affiche une boîte de dialogue pour enregistrer le fichier avec "Enregistrer sous"
-  /// Sur Windows: utilise FilePicker pour choisir l'emplacement
-  /// Sur mobile: utilise le partage
+  void _closeDialog(NavigatorState navigator) {
+    if (navigator.canPop()) {
+      navigator.pop();
+    }
+  }
+
+  /// Enregistre le fichier généré : "Enregistrer sous" sur Windows, partage
+  /// sur mobile.
   Future<void> _saveFileWithDialog(BuildContext context, File exportFile) async {
     final fileName = exportFile.path.split(Platform.pathSeparator).last;
     final isWindows = defaultTargetPlatform == TargetPlatform.windows;
-    
-    // Extraire l'extension
-    final extension = fileName.split('.').last;
-    
-    // Nettoyer le nom de fichier pour Windows (au cas où)
-    final baseName = fileName.substring(0, fileName.length - extension.length - 1);
-    final sanitizedFileName = '${FilenameUtils.sanitizeFilename(baseName)}.$extension';
+
+    final dotIndex = fileName.lastIndexOf('.');
+    final baseName = dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
+    final extension =
+        dotIndex > 0 ? fileName.substring(dotIndex + 1) : 'odp';
+    final sanitizedFileName =
+        '${FilenameUtils.sanitizeFilename(baseName)}.$extension';
 
     if (isWindows) {
-      // Sur Windows: utilise FilePicker pour "Enregistrer sous"
       final savePath = await FilePicker.platform.saveFile(
         dialogTitle: 'Enregistrer le fichier ODP',
         fileName: sanitizedFileName,
@@ -82,15 +109,15 @@ class ExportOdpButton extends StatelessWidget {
       );
 
       if (savePath != null) {
-        // Copier le fichier vers le nouvel emplacement
         final savedFile = File(savePath);
         await savedFile.writeAsBytes(await exportFile.readAsBytes());
-        
+
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'Fichier ODP enregistré: ${savePath.split(Platform.pathSeparator).last}',
+                'Fichier ODP enregistré : '
+                '${savePath.split(Platform.pathSeparator).last}',
               ),
               backgroundColor: Colors.green,
             ),
@@ -98,21 +125,24 @@ class ExportOdpButton extends StatelessWidget {
         }
       }
     } else {
-      // Sur mobile: utiliser le partage
       await _showExportResultDialog(context, exportFile);
     }
   }
 
-  /// Dialogue pour mobile (partage)
-  Future<void> _showExportResultDialog(BuildContext context, File exportFile) async {
+  Future<void> _showExportResultDialog(
+    BuildContext context,
+    File exportFile,
+  ) async {
     final fileName = exportFile.path.split('/').last;
-    
+
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('ODP généré !'),
+        title: const Text('Livre généré'),
         content: Text(
-          'Fichier: $fileName\n\nLe document est en orientation portrait (21cm x 28cm).',
+          'Fichier : $fileName\n\n'
+          'Document A4 portrait (21 × 29,7 cm), '
+          'prêt à ouvrir dans LibreOffice Impress.',
         ),
         actions: [
           TextButton(
@@ -131,5 +161,42 @@ class ExportOdpButton extends StatelessWidget {
     if (result == true) {
       await Share.shareXFiles([XFile(exportFile.path)]);
     }
+  }
+}
+
+class _ExportProgressDialog extends StatelessWidget {
+  final ValueListenable<double> progress;
+  final VoidCallback onCancel;
+
+  const _ExportProgressDialog({
+    required this.progress,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Génération du livre'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Préparation des photos et mise en page…'),
+          const SizedBox(height: 16),
+          ValueListenableBuilder<double>(
+            valueListenable: progress,
+            builder: (context, value, child) {
+              return LinearProgressIndicator(value: value);
+            },
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: onCancel,
+          child: const Text('Annuler'),
+        ),
+      ],
+    );
   }
 }
