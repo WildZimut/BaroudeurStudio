@@ -257,7 +257,7 @@ class BookExportService {
       return '';
     }
     if (debut == null) {
-      return _shortDate(fin!);
+      return fin == null ? '' : _shortDate(fin);
     }
     if (fin == null) {
       return _shortDate(debut);
