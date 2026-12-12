@@ -47,6 +47,18 @@ jobs:
       # droits d'administration sur le depot. L'analyse ne bloque pas le job
       # elle-meme : les tests tournent ensuite et l'etape suivante applique
       # la porte de sortie, pour voir les deux resultats en un seul run.
+      - name: Show Flutter Android toolchain versions
+        run: |
+          SDK="$(dirname "$(dirname "$(readlink -f "$(which flutter)")")")"
+          : > toolchain.log
+          flutter --version >> toolchain.log 2>&1
+          grep -rnE "template(DefaultGradle|AndroidGradlePlugin|KotlinGradlePlugin)Version" "$SDK/packages/flutter_tools/lib/src/android/" >> toolchain.log 2>&1 || true
+          grep -rn "com.android.application\|distributionUrl\|kotlin.android" "$SDK/packages/flutter_tools/templates/" >> toolchain.log 2>&1 || true
+          grep -rn "gradle-" gradle/wrapper/gradle-wrapper.properties >> toolchain.log 2>&1 || true
+          grep -rn "com.android.application\|kotlin.android" android/settings.gradle.kts >> toolchain.log 2>&1 || true
+          cat toolchain.log
+          python3 .github/scripts/annotate_log_tail.py toolchain.log 60
+
       - name: Analyze
         id: analyze
         continue-on-error: true
