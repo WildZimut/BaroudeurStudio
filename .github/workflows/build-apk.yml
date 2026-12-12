@@ -21,11 +21,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -47,18 +47,19 @@ jobs:
       # droits d'administration sur le depot. L'analyse ne bloque pas le job
       # elle-meme : les tests tournent ensuite et l'etape suivante applique
       # la porte de sortie, pour voir les deux resultats en un seul run.
-      - name: Show Flutter Android toolchain versions
+      - name: List recent Flutter stable releases
         run: |
-          SDK="$(dirname "$(dirname "$(readlink -f "$(which flutter)")")")"
-          : > toolchain.log
-          flutter --version >> toolchain.log 2>&1
-          grep -rnE "template(DefaultGradle|AndroidGradlePlugin|KotlinGradlePlugin)Version|compileSdkVersion =|minSdkVersion =|targetSdkVersion =|ndkVersion =" "$SDK/packages/flutter_tools/lib/src/android/gradle_utils.dart" >> toolchain.log 2>&1 || true
-          grep -rnE "requires Java|Java 2[0-9]|jdk" "$SDK/packages/flutter_tools/lib/src/android/gradle_errors.dart" >> toolchain.log 2>&1 | head -12 || true
-          grep -rn "com.android.application\|distributionUrl\|kotlin.android" "$SDK/packages/flutter_tools/templates/" >> toolchain.log 2>&1 || true
-          grep -rn "gradle-" gradle/wrapper/gradle-wrapper.properties >> toolchain.log 2>&1 || true
-          grep -rn "com.android.application\|kotlin.android" android/settings.gradle.kts >> toolchain.log 2>&1 || true
-          cat toolchain.log
-          python3 .github/scripts/annotate_log_tail.py toolchain.log 60
+          curl -sS https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json > releases.json
+          python3 - > releases.log <<'PY'
+          import json
+
+          data = json.load(open('releases.json'))
+          stable = [r for r in data['releases'] if r['channel'] == 'stable']
+          for release in stable[:30]:
+              print(release['version'], release['release_date'][:10], release['dart_sdk_version'])
+          PY
+          cat releases.log
+          python3 .github/scripts/annotate_log_tail.py releases.log 30
 
       - name: Analyze
         id: analyze
