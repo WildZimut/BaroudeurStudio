@@ -21,11 +21,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -52,7 +52,8 @@ jobs:
           SDK="$(dirname "$(dirname "$(readlink -f "$(which flutter)")")")"
           : > toolchain.log
           flutter --version >> toolchain.log 2>&1
-          grep -rnE "template(DefaultGradle|AndroidGradlePlugin|KotlinGradlePlugin)Version" "$SDK/packages/flutter_tools/lib/src/android/" >> toolchain.log 2>&1 || true
+          grep -rnE "template(DefaultGradle|AndroidGradlePlugin|KotlinGradlePlugin)Version|compileSdkVersion =|minSdkVersion =|targetSdkVersion =|ndkVersion =" "$SDK/packages/flutter_tools/lib/src/android/gradle_utils.dart" >> toolchain.log 2>&1 || true
+          grep -rnE "requires Java|Java 2[0-9]|jdk" "$SDK/packages/flutter_tools/lib/src/android/gradle_errors.dart" >> toolchain.log 2>&1 | head -12 || true
           grep -rn "com.android.application\|distributionUrl\|kotlin.android" "$SDK/packages/flutter_tools/templates/" >> toolchain.log 2>&1 || true
           grep -rn "gradle-" gradle/wrapper/gradle-wrapper.properties >> toolchain.log 2>&1 || true
           grep -rn "com.android.application\|kotlin.android" android/settings.gradle.kts >> toolchain.log 2>&1 || true
