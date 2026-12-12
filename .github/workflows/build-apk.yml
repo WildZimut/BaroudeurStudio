@@ -27,10 +27,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Version epinglee : le canal `stable` fait deriver le toolchain
+      # Android (Gradle/AGP) et casse le build sans changement de code.
+      # Bumper cette valeur accompagne une montee de version du projet.
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: 3.47.8
           cache: true
 
       - name: Flutter version
@@ -47,20 +50,6 @@ jobs:
       # droits d'administration sur le depot. L'analyse ne bloque pas le job
       # elle-meme : les tests tournent ensuite et l'etape suivante applique
       # la porte de sortie, pour voir les deux resultats en un seul run.
-      - name: List recent Flutter stable releases
-        run: |
-          curl -sS https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json > releases.json
-          python3 - > releases.log <<'PY'
-          import json
-
-          data = json.load(open('releases.json'))
-          stable = [r for r in data['releases'] if r['channel'] == 'stable']
-          for release in stable[:30]:
-              print(release['version'], release['release_date'][:10], release['dart_sdk_version'])
-          PY
-          cat releases.log
-          python3 .github/scripts/annotate_log_tail.py releases.log 30
-
       - name: Analyze
         id: analyze
         continue-on-error: true
@@ -166,12 +155,12 @@ jobs:
           echo "Version applicative : $version"
 
       - name: Prepare release asset
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk "les-baroudeurs-v${{ steps.version.outputs.version }}.apk"
 
       - name: Publish APK to release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "v${{ steps.version.outputs.version }}"
