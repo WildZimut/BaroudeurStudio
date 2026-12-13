@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../services/export_service.dart';
-import '../services/odp/odp_content_filler.dart';
+import '../services/book/book_model.dart';
 
 /// Dialogue de paramétrage de l'export ODP.
 ///
-/// Permet à l'utilisateur d'ajuster les dimensions minimum des images
-/// insérées dans le document ODP. Le ratio d'origine est toujours préservé;
-/// ces valeurs définissent les seuils minimum (hauteur et largeur) que
-/// l'image doit respecter.
+/// Permet à l'utilisateur de plafonner la taille des images insérées dans le
+/// livre. Le ratio d'origine est toujours préservé, et une image ne peut
+/// jamais dépasser sa zone de page : ces valeurs sont des maxima, pas des
+/// contraintes de débordement.
 ///
 /// Bouton engrenage à intégrer dans l'AppBar de l'écran de détail du trek.
 class OdpSettingsButton extends StatelessWidget {
@@ -119,34 +119,12 @@ class _OdpSettingsDialogState extends State<_OdpSettingsDialog> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Le ratio d\'origine est toujours préservé. '
-              'Ces valeurs définissent les seuils minimum et maximum '
-              'des images insérées dans le document.',
+              'Le ratio d\'origine est toujours préservé. Les images sont '
+              'centrées dans leur zone et ne peuvent jamais dépasser la '
+              'page : ces valeurs plafonnent leur taille.',
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const SizedBox(height: 16),
-
-            // Hauteur minimum
-            _buildSliderRow(
-              label: 'Hauteur minimum',
-              value: _minHeight,
-              min: 2.0,
-              max: 20.0,
-              unit: 'cm',
-              onChanged: (v) => setState(() => _minHeight = v),
-            ),
-            const SizedBox(height: 12),
-
-            // Largeur minimum
-            _buildSliderRow(
-              label: 'Largeur minimum',
-              value: _minWidth,
-              min: 4.0,
-              max: 20.0,
-              unit: 'cm',
-              onChanged: (v) => setState(() => _minWidth = v),
-            ),
-            const Divider(height: 24),
 
             const Text(
               'Limites maximum',

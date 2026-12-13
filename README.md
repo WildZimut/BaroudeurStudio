@@ -21,6 +21,10 @@ service en ligne.
 1. Installer Flutter (si pas déjà fait) :
    https://docs.flutter.dev/get-started/install
 
+   La CI construit l'APK avec **Flutter 3.47.8** (voir
+   `.github/workflows/build-apk.yml`). Utiliser cette version en local évite
+   les écarts de toolchain Android (Gradle/AGP) qui cassent le build.
+
 2. Vérifier l'installation :
    ```bash
    flutter doctor

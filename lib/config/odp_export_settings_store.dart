@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../services/odp/odp_content_filler.dart';
+import '../services/book/book_model.dart';
 
 /// Gestion de la persistance des paramètres d'export ODP.
 ///
