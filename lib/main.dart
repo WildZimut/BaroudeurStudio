@@ -6,7 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'screens/trek_list_screen.dart';
+import 'screens/atelier_screen.dart';
 
 void main() async {
   // Initialisation obligatoire pour Flutter
@@ -41,23 +41,26 @@ class BaroudeurStudioApp extends StatelessWidget {
     return MaterialApp(
       title: 'BaroudeurStudio',
       theme: ThemeData(
+        scaffoldBackgroundColor: const Color(0xFFFCFBF7),
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2E7D32), // vert rando
+          seedColor: const Color(0xFF245844), // vert rando
           brightness: Brightness.light,
         ),
+        fontFamily: 'DM Sans',
         useMaterial3: true,
       ),
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2E7D32),
+          seedColor: const Color(0xFF245844),
           brightness: Brightness.dark,
         ),
+        fontFamily: 'DM Sans',
         useMaterial3: true,
       ),
       locale: const Locale('fr'),
       supportedLocales: const [Locale('fr'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: const TrekListScreen(),
+      home: const AtelierScreen(),
     );
   }
 }

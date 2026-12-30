@@ -267,6 +267,7 @@ class _JourFormScreenState extends State<JourFormScreen> {
           : int.tryParse(_deniveleNegatifCtrl.text.trim()),
       notesVocalesTranscription: _notesVocalesCtrl.text.trim(),
       cheminGpx: _cheminGpx,
+      texteGenereIA: widget.jour?.texteGenereIA,
     );
 
     if (_savedJourId != null || _isEditing) {

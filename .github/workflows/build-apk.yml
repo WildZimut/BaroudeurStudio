@@ -2,10 +2,10 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, baroudeurstudio-2.0]
     tags: ['v*']
   pull_request:
-    branches: [main]
+    branches: [main, baroudeurstudio-2.0]
   workflow_dispatch:
 
 jobs:
@@ -13,13 +13,17 @@ jobs:
     name: Build & test (Android APK)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Necessaire pour creer la release et y deposer l'APK.
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      signing: ${{ steps.signing.outputs.kind }}
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -92,19 +96,22 @@ jobs:
       #   ANDROID_KEY_PASSWORD     -> mot de passe de la cle
       #   ANDROID_STORE_PASSWORD   -> mot de passe du magasin
       - name: Configure release keystore
+        id: signing
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
+          ANDROID_STORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_STORE_PASSWORD || '' }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "kind=stable" >> "$GITHUB_OUTPUT"
             echo "Utilisation du keystore de production (secret)."
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/upload-keystore.jks
             STORE_PASS="$ANDROID_STORE_PASSWORD"
             KEY_ALIAS="$ANDROID_KEY_ALIAS"
             KEY_PASS="$ANDROID_KEY_PASSWORD"
           else
+            echo "kind=temporaire" >> "$GITHUB_OUTPUT"
             echo "Aucun keystore fourni : generation d'un keystore jetable."
             keytool -genkeypair -v \
               -keystore android/upload-keystore.jks \
@@ -129,7 +136,15 @@ jobs:
       - name: Build release APK
         run: |
           set -o pipefail
-          flutter build apk --release 2>&1 | tee build.log
+          args=()
+          if [[ "$GITHUB_REF" == refs/heads/baroudeurstudio-2.0 ]]; then
+            args+=(--build-number "$GITHUB_RUN_NUMBER")
+          fi
+          flutter build apk --release "${args[@]}" 2>&1 | tee build.log
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$apk"
+          verifier=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$verifier" verify "$apk"
 
       - name: Publish build failure details
         if: failure()
@@ -154,24 +169,64 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version applicative : $version"
 
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/baroudeurstudio-2.0'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: les-baroudeurs-apk
+          path: build/app/outputs/flutter-apk
+
+      - name: Préparer la préversion Android 2.0
+        if: github.ref == 'refs/heads/baroudeurstudio-2.0'
+        run: |
+          set -euo pipefail
+          name="BaroudeurStudio-2.0-${GITHUB_RUN_NUMBER}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$name"
+          sha256sum "$name" > "$name.sha256"
+
+      - name: Publier la préversion Android 2.0
+        if: github.ref == 'refs/heads/baroudeurstudio-2.0'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "studio-2.0-preview-${{ github.run_number }}"
+          target_commitish: ${{ github.sha }}
+          name: "BaroudeurStudio 2.0 · Android #${{ github.run_number }}"
+          draft: false
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            BaroudeurStudio-2.0-${{ github.run_number }}.apk
+            BaroudeurStudio-2.0-${{ github.run_number }}.apk.sha256
+          body: |
+            APK de test issu de baroudeurstudio-2.0.
+            Commit ${{ github.sha }} · [Compilation](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+            Signature ${{ needs.build.outputs.signing }}. Avec une clé temporaire, la mise à jour en place peut être impossible. Sauvegarder les carnets avant tout changement d’installation.
+
       - name: Prepare release asset
         if: github.ref == 'refs/heads/main'
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk "les-baroudeurs-v${{ steps.version.outputs.version }}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "les-baroudeurs-v${{ needs.build.outputs.version }}.apk"
 
       - name: Publish APK to release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "v${{ steps.version.outputs.version }}"
-          name: "Baroudeur Studio v${{ steps.version.outputs.version }}"
+          tag_name: "v${{ needs.build.outputs.version }}"
+          name: "Baroudeur Studio v${{ needs.build.outputs.version }}"
           body: |
             APK compile automatiquement depuis `main`.
 
-            - version applicative : `${{ steps.version.outputs.version }}`
+            - version applicative : `${{ needs.build.outputs.version }}`
             - commit : `${{ github.sha }}`
             - build : [run ${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-          files: "les-baroudeurs-v${{ steps.version.outputs.version }}.apk"
+          files: "les-baroudeurs-v${{ needs.build.outputs.version }}.apk"
           draft: false
           prerelease: false
           make_latest: true

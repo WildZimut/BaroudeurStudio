@@ -65,3 +65,23 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/atelier/queyras.webp
+    - assets/atelier/art3.webp
+    - assets/atelier/caveat-OFL.txt
+    - assets/atelier/dm-sans-OFL.txt
+    - assets/atelier/lora-OFL.txt
+  fonts:
+    - family: DM Sans
+      fonts:
+        - asset: assets/atelier/DMSans_400Regular.ttf
+        - asset: assets/atelier/DMSans_700Bold.ttf
+          weight: 700
+    - family: Lora
+      fonts:
+        - asset: assets/atelier/Lora_700Bold.ttf
+          weight: 700
+    - family: Caveat
+      fonts:
+        - asset: assets/atelier/Caveat_700Bold.ttf
+          weight: 700
